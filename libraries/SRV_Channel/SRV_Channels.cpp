@@ -199,6 +199,12 @@ const AP_Param::GroupInfo SRV_Channels::var_info[] = {
     AP_SUBGROUPINFO(fetteconwire, "_FTW_",  25, SRV_Channels, AP_FETtecOneWire),
 #endif
 
+#if AP_THRUSTER_RS485_ENABLED
+    // @Group: _THR_
+    // @Path: ../AP_ThrusterRS485/AP_ThrusterRS485.cpp
+    AP_SUBGROUPINFO(thruster_rs485, "_THR_",  45, SRV_Channels, AP_ThrusterRS485),
+#endif
+
     // @Param: _DSHOT_RATE
     // @DisplayName: Servo DShot output rate
     // @Description: DShot output rate for all outputs as a multiple of the loop rate. 0 sets the output rate to be fixed at 1Khz for low loop rates. This value should never be set below 500Hz.
@@ -509,6 +515,10 @@ void SRV_Channels::push()
 
 #if AP_FETTEC_ONEWIRE_ENABLED
     fetteconwire.update();
+#endif
+
+#if AP_THRUSTER_RS485_ENABLED
+    thruster_rs485.update();
 #endif
 
 #if AP_KDECAN_ENABLED
