@@ -1,5 +1,7 @@
 # RS485 推进器 Modbus 协议实施计划
 
+> 踩坑记录见 [Development_Lessons_Learned.md](Development_Lessons_Learned.md)（新功能开发前必读）。
+
 ## 协议规格（已确认）
 
 
@@ -111,7 +113,7 @@ uint16_t voltage_to_protocol(float v) {
 | 1000 | -1.0 | 9.0V | 9000 | 23 28 | 最大反转 |
 | 未配置/多余路 | — | — | 0000 | 00 00 | 0V 停止区 |
 
-边界电压可通过参数 `SERVO_THR_FWD_MIN` / `SERVO_THR_REV_MIN`（单位 V，默认 4.5 / 5.5）实船微调；若最小指令仍不起转，可略低于 4.5（正转）/ 略高于 5.5（反转）少量进入旋转区。
+边界电压可通过参数 `SERVO_THR_FWDMIN` / `SERVO_THR_REVMIN`（单位 V，默认 4.5 / 5.5）实船微调；若最小指令仍不起转，可略低于 4.5（正转）/ 略高于 5.5（反转）少量进入旋转区。
 
 **安全态**（未解锁/安全开关）：已配置路发 `5000`（5.0V 停止），未配置路发 `0`，绝不发 >9V。
 
@@ -209,7 +211,7 @@ for (uint8_t i = 0; i < 8; i++) {
 | `[libraries/SRV_Channel/SRV_Channel.h](libraries/SRV_Channel/SRV_Channel.h)`                         | 增加 `AP_ThrusterRS485 thruster_rs485` 成员                      |
 | `[libraries/SRV_Channel/SRV_Channels.cpp](libraries/SRV_Channel/SRV_Channels.cpp)`                   | `AP_SUBGROUPINFO(thruster_rs485, "_THR_", 45, ...)` 注册参数（index **45**；43 已被 `_32_ENABLE` 占用）；`push()` 内 `#if AP_THRUSTER_RS485_ENABLED thruster_rs485.update(); #endif` |
 | `[libraries/AP_SerialManager/AP_SerialManager.h](libraries/AP_SerialManager/AP_SerialManager.h)`     | 新增 `SerialProtocol_ThrusterRS485 = 51`（`IOMCU=50` 之后、`NumProtocols` 之前）  |
-| `[libraries/AP_SerialManager/AP_SerialManager.cpp](libraries/AP_SerialManager/AP_SerialManager.cpp)` | `SERIALn_PROTOCOL` `@Values` 追加 `51:ThrusterRS485`（QGC 下拉才显示；新协议落 `init()` default 分支自动 `begin(SERIALn_BAUD)`） |
+| `[libraries/AP_SerialManager/AP_SerialManager.cpp](libraries/AP_SerialManager/AP_SerialManager.cpp)` | `SERIALn_PROTOCOL` `@Values` 追加 `51:ThrusterRS485`（供 `param_parse.py` 生成元数据；**QGC 下拉需单独更新元数据**，见下「QGC 显示 ThrusterRS485」） |
 | `[libraries/AP_Arming/AP_Arming.cpp](libraries/AP_Arming/AP_Arming.cpp)` / `.h`                       | 修正 #4：仿 FETtec，加 `thruster_rs485_checks()`，在 `pre_arm_checks()` 内 `#if AP_THRUSTER_RS485_ENABLED &thruster_rs485_checks(report) #endif` 调 `AP_ThrusterRS485::get_singleton()->pre_arm_check(msg,len)`（改共享库、**非 ArduSub**，各载具通用） |
 | `[Tools/ardupilotwaf/ardupilotwaf.py](Tools/ardupilotwaf/ardupilotwaf.py)`                           | 加入 `AP_ThrusterRS485`                                        |
 | `[Tools/scripts/build_options.py](Tools/scripts/build_options.py)`                                   | `AP_THRUSTER_RS485_ENABLED` 编译开关                             |
@@ -227,8 +229,8 @@ for (uint8_t i = 0; i < 8; i++) {
 | `SERVO_THR_ENABLE`  | 0   | 总开关；=1 自动接管所有已分配 `Motor1–8` 通道（无需 THR_MASK） |
 | `SERVO_THR_RVMASK`  | 0   | 驱动层方向翻转（`2000-pwm` 镜像），bit0–7=Motor1–8，优先用 `MOT_n_DIRECTION` |
 | `SERVO_THR_RATE`    | 50  | 发送频率 Hz（`@Range: 1 400`，代码 `constrain` 防除零，修正 #2） |
-| `SERVO_THR_FWD_MIN` | 4.5 | 最小正转电压 V（正转区起点，`@Range: 1.5 4.5`）      |
-| `SERVO_THR_REV_MIN` | 5.5 | 最小反转电压 V（反转区起点，`@Range: 5.5 9.0`）      |
+| `SERVO_THR_FWDMIN` | 4.5 | 最小正转电压 V（正转区起点，`@Range: 1.5 4.5`）      |
+| `SERVO_THR_REVMIN` | 5.5 | 最小反转电压 V（反转区起点，`@Range: 5.5 9.0`）      |
 
 
 串口（QGC 标准路径，非硬编码）：
@@ -256,6 +258,24 @@ for (uint8_t i = 0; i < 8; i++) {
 - `SERVOn_MIN/MAX` → 通常保持 1000/2000
 
 **通常不改**：`ATC_`*、`PSC_`*、`RC_SPEED`、传感器参数
+
+## QGC 显示 ThrusterRS485（自定义固件）
+
+QGC 的 `SERIALn_PROTOCOL` 下拉来自**内置 Parameter Repository**，不读固件 `@Values`。自定义协议 51 会显示「未知: 51」，**功能正常**。
+
+要在 QGC 下拉显示 `ThrusterRS485`：
+
+```bash
+cd ~/ardupilot
+python3 Tools/autotest/param_metadata/param_parse.py --vehicle Sub --format json
+# 生成 apm.pdef.json，其中 SERIAL1_PROTOCOL 等已含 51:ThrusterRS485
+```
+
+然后任选其一：
+
+1. **Mission Planner（推荐）**：用生成的元数据替换 `%UserProfile%/Documents/Mission Planner/ParameterMetaData.xml`（或编辑该 XML 在 SERIALx_PROTOCOL 的 Values 中追加 `51:ThrusterRS485`），重启 MP。
+2. **QGC**：关闭 QGC → 在 `%APPDATA%/QGroundControl.org/` 搜索含 `SERIAL1_PROTOCOL` 的 json/xml → 备份后，将其中 Values 追加 `51:ThrusterRS485`（或替换为 `apm.pdef.json` 中对应段）→ 重启 QGC。
+3. **不折腾**：手动输入 `51` 保存即可，固件已识别。
 
 ## 原有参数兼容性（正反转等是否仍可用）
 
@@ -346,7 +366,7 @@ flowchart LR
 
 ## 风险
 
-- **起转电压标定**：`SERVO_THR_FWD_MIN` / `SERVO_THR_REV_MIN`（默认 4.5 / 5.5，区间起点）需实船验证；若最小指令不转，可少量越过边界进入旋转区
+- **起转电压标定**：`SERVO_THR_FWDMIN` / `SERVO_THR_REVMIN`（默认 4.5 / 5.5，区间起点）需实船验证；若最小指令不转，可少量越过边界进入旋转区
 - **自动方向 RS485 模块**：50Hz 连续发送需选用支持背靠背帧的模块
 - **Modbus 地址固定 0x01**：总线仅一组推进器，多从站需协议扩展
 

@@ -18,6 +18,7 @@ ArduPilot is safety-critical autopilot software controlling real vehicles. Every
 - [8. Pull Request Guidelines](#8-pull-request-guidelines)
 - [9. Interacting with Maintainers & Developers](#9-interacting-with-maintainers--developers)
 - [10. What AI Should NOT Do](#10-what-ai-should-not-do)
+- [11. Project Lessons (Cursor_texts)](#11-project-lessons-cursor_texts)
 
 ---
 
@@ -231,7 +232,7 @@ AP_GROUPINFO_FLAGS("ENABLE", 0, AP_Terrain, enable, 1, AP_PARAM_FLAG_ENABLE),
 - `@Vehicles:` for vehicles specifics parameters
 
 When adding or modifying parameters, always include all relevant annotations.
-Parameters fullname max length is 16 characters.
+Parameters fullname max length is 16 characters (parent group names count toward the total; exceeding this causes `AP_Param::check_var_info()` panic at boot on hardware — see [Development_Lessons_Learned.md](Cursor_texts/Development_Lessons_Learned.md)).
 
 ---
 
@@ -359,3 +360,24 @@ Open a discussion before writing code if:
 - **Do not move functions around without goal**: Keep the original code structure as possible.
 - **Do not add comment on all functions/lines**: Document only what was change and useful for future reading.
 - **Do not duplicate PRs**: If a PR was already open on a feature/bugfix/changes recently, do not duplicate it.
+
+---
+
+## 11. Project Lessons (Cursor_texts)
+
+Before starting **any new feature or library** in this fork, read the lessons-learned docs in [`Cursor_texts/`](Cursor_texts/):
+
+| File | Contents |
+|---|---|
+| [Development_Lessons_Learned.md](Cursor_texts/Development_Lessons_Learned.md) | **Read first** — boot failures, param naming, GCS metadata, flash/verify pitfalls |
+| [RS485_Thruster_Firmware_Plan.md](Cursor_texts/RS485_Thruster_Firmware_Plan.md) | RS485 thruster design and implementation plan |
+| [validate_thr_params.py](Cursor_texts/validate_thr_params.py) | Example script: parameter full-name length check |
+
+### Required before new feature work
+
+1. **Read** `Cursor_texts/Development_Lessons_Learned.md` and scan other `Cursor_texts/*.md` files relevant to the task.
+2. **Parameter names**: compute full name (all parent `AP_SUBGROUPINFO` prefixes + param name) ≤ 16 characters; run `param_parse.py` or a validation script before hardware flash.
+3. **Class members**: initialize all pointers to `nullptr` and flags to known defaults in constructors.
+4. **GCS enums**: do not assume `@Values` makes QGC show custom protocol names; document manual enum entry for custom firmware.
+5. **Hardware flash**: rebuild for the **target board** (`./waf configure --board <board> && ./waf <vehicle>`), verify the `.apj` contains expected strings, flash with **Reset parameters to defaults**.
+6. **After resolving a new pitfall**: append a short entry to `Development_Lessons_Learned.md` so the same mistake is not repeated.

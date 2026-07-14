@@ -583,6 +583,10 @@ void AP_SerialManager::init()
                 case SerialProtocol_IOMCU:
                     // nothing to do, AP_IOMCU handles this
                     break;
+                case SerialProtocol_ThrusterRS485:
+                    uart->begin(state[i].baudrate());
+                    uart->set_flow_control(AP_HAL::UARTDriver::FLOW_CONTROL_DISABLE);
+                    break;
                 default:
                     uart->begin(state[i].baudrate());
             }

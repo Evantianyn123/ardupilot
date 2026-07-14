@@ -38,26 +38,30 @@ const AP_Param::GroupInfo AP_ThrusterRS485::var_info[] = {
     // @User: Standard
     AP_GROUPINFO("RATE", 3, AP_ThrusterRS485, _rate, 50),
 
-    // @Param: FWD_MIN
+    // @Param: FWDMIN
     // @DisplayName: Minimum forward voltage
     // @Description: Minimum forward thruster voltage at the smallest non-zero forward command.
     // @Units: V
     // @Range: 1.5 4.5
     // @User: Advanced
-    AP_GROUPINFO("FWD_MIN", 4, AP_ThrusterRS485, _fwd_min, 4.5f),
+    AP_GROUPINFO("FWDMIN", 4, AP_ThrusterRS485, _fwd_min, 4.5f),
 
-    // @Param: REV_MIN
+    // @Param: REVMIN
     // @DisplayName: Minimum reverse voltage
     // @Description: Minimum reverse thruster voltage at the smallest non-zero reverse command.
     // @Units: V
     // @Range: 5.5 9.0
     // @User: Advanced
-    AP_GROUPINFO("REV_MIN", 5, AP_ThrusterRS485, _rev_min, 5.5f),
+    AP_GROUPINFO("REVMIN", 5, AP_ThrusterRS485, _rev_min, 5.5f),
 
     AP_GROUPEND
 };
 
-AP_ThrusterRS485::AP_ThrusterRS485()
+AP_ThrusterRS485::AP_ThrusterRS485() :
+    _uart(nullptr),
+    _servo_ch_mask(0),
+    _last_send_ms(0),
+    _initialised(false)
 {
     AP_Param::setup_object_defaults(this, var_info);
 
