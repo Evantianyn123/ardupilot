@@ -48,6 +48,9 @@
 #include "AP_Baro_ExternalAHRS.h"
 #include "AP_Baro_ICP101XX.h"
 #include "AP_Baro_ICP201XX.h"
+#if AP_BARO_SERIAL_ENABLED
+#include "AP_Baro_Serial.h"
+#endif
 
 #include <AP_Airspeed/AP_Airspeed.h>
 #include <AP_AHRS/AP_AHRS.h>
@@ -251,6 +254,22 @@ const AP_Param::GroupInfo AP_Baro::var_info[] = {
     // @Bitmask: 0:Treat MS5611 as MS5607
     // @User: Advanced
     AP_GROUPINFO("_OPTIONS", 24, AP_Baro, _options, 0),
+#endif
+
+#if AP_BARO_SERIAL_ENABLED
+    // @Param: _SER_PROT
+    // @DisplayName: Serial baro protocol
+    // @Description: Protocol used for barometer on a SERIALx port configured as Baro (49). None disables the serial baro backend.
+    // @Values: 0:None,1:NMEA
+    // @User: Advanced
+    AP_GROUPINFO("_SER_PROT", 21, AP_Baro, _serial_protocol, 0),
+
+    // @Param{Sub}: _SER_TYPE
+    // @DisplayName: Serial baro sensor type
+    // @Description: Whether the serial barometer measures air pressure or water pressure.
+    // @Values: 0:Air,1:Water
+    // @User: Advanced
+    AP_GROUPINFO_FRAME("_SER_TYPE", 25, AP_Baro, _serial_baro_type, 0, AP_PARAM_FRAME_SUB),
 #endif
     
     AP_GROUPEND
@@ -777,6 +796,10 @@ void AP_Baro::init(void)
             ADD_BACKEND(new AP_Baro_MSP(*this, i));
         }
     }
+#endif
+
+#if AP_BARO_SERIAL_ENABLED
+    ADD_BACKEND(AP_Baro_Serial::probe(*this));
 #endif
 
 #if !defined(HAL_BARO_ALLOW_INIT_NO_BARO) // most boards requires external baro

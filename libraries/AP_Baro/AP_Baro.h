@@ -203,6 +203,12 @@ public:
         TreatMS5611AsMS5607     = (1U << 0U),
     };
 
+    // serial barometer protocol types
+    enum class SerialProtocol : uint8_t {
+        None = 0,
+        NMEA = 1,
+    };
+
     // check if an option is set
     bool option_enabled(const Options option) const
     {
@@ -311,6 +317,12 @@ private:
 #endif
 
     AP_Int16                           _options;
+
+#if AP_BARO_SERIAL_ENABLED
+    AP_Enum<SerialProtocol>            _serial_protocol;
+    AP_Int8                            _serial_baro_type;
+    friend class AP_Baro_Serial;
+#endif
 
     // semaphore for API access from threads
     HAL_Semaphore                      _rsem;
