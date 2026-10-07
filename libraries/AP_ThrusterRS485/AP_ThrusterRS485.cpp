@@ -12,7 +12,6 @@ AP_ThrusterRS485 *AP_ThrusterRS485::_singleton;
 
 static constexpr uint8_t NUM_MOTORS = 8;
 static constexpr uint8_t INVALID_MOTOR_CHAN = 0xFF;
-static constexpr uint16_t STOP_PROTOCOL_VALUE = 5000;
 
 const AP_Param::GroupInfo AP_ThrusterRS485::var_info[] = {
     // @Param: ENABLE
@@ -120,7 +119,7 @@ uint16_t AP_ThrusterRS485::get_motor_protocol_value(uint8_t motor_index, bool fo
     }
 
     if (force_stop) {
-        return STOP_PROTOCOL_VALUE;
+        return 0;
     }
 
     const SRV_Channel *c = SRV_Channels::srv_channel(_motor_chan[motor_index]);
@@ -152,6 +151,11 @@ void AP_ThrusterRS485::update()
         return;
     }
 
+    if (!hal.util->get_soft_armed() ||
+        hal.util->safety_switch_state() == AP_HAL::Util::SAFETY_DISARMED) {
+        return;
+    }
+
     const uint16_t rate_hz = constrain_int16(_rate, 1, 400);
     const uint32_t now_ms = AP_HAL::millis();
     if (now_ms - _last_send_ms < 1000U / rate_hz) {
@@ -162,12 +166,9 @@ void AP_ThrusterRS485::update()
         _uart->read();
     }
 
-    const bool force_stop = !hal.util->get_soft_armed() ||
-        hal.util->safety_switch_state() == AP_HAL::Util::SAFETY_DISARMED;
-
     uint16_t motor_values[NUM_MOTORS];
     for (uint8_t i = 0; i < NUM_MOTORS; i++) {
-        motor_values[i] = get_motor_protocol_value(i, force_stop);
+        motor_values[i] = get_motor_protocol_value(i, false);
     }
 
     uint8_t frame[25];

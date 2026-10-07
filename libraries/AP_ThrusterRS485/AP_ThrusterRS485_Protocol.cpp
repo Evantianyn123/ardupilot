@@ -7,7 +7,6 @@
 
 namespace ThrusterRS485 {
 
-static constexpr float STOP_V = 5.0f;
 static constexpr float FWD_MAX_ACTIVE = 1.5f;
 static constexpr float REV_MAX_ACTIVE = 9.0f;
 static constexpr float THRUST_DEADBAND = 0.02f;
@@ -18,7 +17,7 @@ float pwm_to_voltage(uint16_t pwm, float fwd_min, float rev_min)
     thrust = constrain_float(thrust, -1.0f, 1.0f);
 
     if (fabsf(thrust) < THRUST_DEADBAND) {
-        return STOP_V;
+        return 0.0f;
     }
     if (thrust > 0) {
         const float t = (thrust - THRUST_DEADBAND) / (1.0f - THRUST_DEADBAND);

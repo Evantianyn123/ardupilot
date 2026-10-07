@@ -28,7 +28,7 @@
                       └─400=0.4V─┘
 ```
 
-**数值含义**：`protocol_value / 1000.0 = 控制电压(V)`
+**数值含义**：`protocol_value / 100.0 = 控制电压(V)`
 
 ## 电压分区与 PWM 映射
 
@@ -49,7 +49,7 @@ flowchart LR
     Rev --- Z3
 ```
 
-**禁止**：输出 > 10V（protocol_value > 10000）
+**禁止**：输出 > 10V（protocol_value > 1000）
 
 ### PWM → 电压转换（`AP_ThrusterRS485_Protocol.cpp`）
 
@@ -64,7 +64,7 @@ flowchart TD
     Deadband -->|是| StopV["5.0V 停止区"]
     Deadband -->|thrust > 0| FwdZone["4.5V -> 1.5V 正转区"]
     Deadband -->|thrust < 0| RevZone["5.5V -> 9.0V 反转区"]
-    FwdZone --> Proto["×1000 → uint16 BE"]
+    FwdZone --> Proto["×100 → uint16 BE"]
     RevZone --> Proto
     StopV --> Proto
 ```
@@ -100,22 +100,22 @@ float pwm_to_voltage(uint16_t pwm, float fwd_min, float rev_min) {
 
 uint16_t voltage_to_protocol(float v) {
     v = constrain_float(v, 0.0f, REV_MAX_ACTIVE);  // 硬限 <=9.0V，绝不发 >10V
-    return uint16_t(lroundf(v * 1000.0f));
+    return uint16_t(lroundf(v * 100.0f));
 }
 ```
 
 | PWM | thrust | 电压 | 协议值 | 帧字节 | 含义 |
 |-----|--------|------|--------|--------|------|
-| 2000 | +1.0 | 1.5V | 1500 | 05 DC | 最大正转 |
-| 1510 | +0.02 | 4.5V | 4500 | 11 94 | 最小正转（正转区起点） |
-| 1500 | 0 | 5.0V | 5000 | 13 88 | 停止 |
-| 1490 | -0.02 | 5.5V | 5500 | 15 7C | 最小反转（反转区起点） |
-| 1000 | -1.0 | 9.0V | 9000 | 23 28 | 最大反转 |
+| 2000 | +1.0 | 1.5V | 150 | 00 96 | 最大正转 |
+| 1510 | +0.02 | 4.5V | 450 | 01 C2 | 最小正转（正转区起点） |
+| 1500 | 0 | 5.0V | 500 | 01 F4 | 停止 |
+| 1490 | -0.02 | 5.5V | 550 | 02 26 | 最小反转（反转区起点） |
+| 1000 | -1.0 | 9.0V | 900 | 03 84 | 最大反转 |
 | 未配置/多余路 | — | — | 0000 | 00 00 | 0V 停止区 |
 
 边界电压可通过参数 `SERVO_THR_FWDMIN` / `SERVO_THR_REVMIN`（单位 V，默认 4.5 / 5.5）实船微调；若最小指令仍不起转，可略低于 4.5（正转）/ 略高于 5.5（反转）少量进入旋转区。
 
-**安全态**（未解锁/安全开关）：已配置路发 `5000`（5.0V 停止），未配置路发 `0`，绝不发 >9V。
+**安全态**（未解锁/安全开关）：已配置路发 `500`（5.0V 停止），未配置路发 `0`，绝不发 >9V。
 
 **电机顺序**：按推力矩阵 Motor1–Motor8，通过 `SRV_Channels::find_channel(k_motor1 + i, chan)` 定位物理通道后取 `get_output_pwm()`，**不是** SERVO 通道号顺序。
 
@@ -180,7 +180,7 @@ uart->write(frame, 25);
 3. 若 `_uart == nullptr` → 返回（串口未分配）
 4. 排空 RX（记录 #3）：`while (_uart->available() > 0) { _uart->read(); }` — 丢弃从站对上一帧的 Modbus 应答，防缓冲区溢出
 5. 遍历 Motor1–8：用 init 缓存的 `_motor_chan[i]`（有效时）取 `srv_channel(_motor_chan[i])->get_output_pwm()` → `pwm_to_voltage(pwm, FWD_MIN, REV_MIN)`；无效则协议值 `0`
-6. 未解锁 (`!hal.util->get_soft_armed()`) 或安全开关 `SAFETY_DISARMED` → 已配置路全部 `5000`(5.0V 停止)，未配置路 `0`
+6. 未解锁 (`!hal.util->get_soft_armed()`) 或安全开关 `SAFETY_DISARMED` → 已配置路全部 `500`(5.0V 停止)，未配置路 `0`
 7. `pack_frame()` + `_uart->write(frame, 25)`；`_last_send_ms = millis()`
 
 ### 通道自动检测（修正 #5，去掉 THR_MASK）
@@ -316,7 +316,7 @@ flowchart LR
 
 ## 安全与 pre_arm_check（修正 #4）
 
-- 未解锁 (`get_soft_armed()==false`) / 安全开关 `SAFETY_DISARMED`：已配置路发 `5000`（5.0V 停止），未配置路发 `0`
+- 未解锁 (`get_soft_armed()==false`) / 安全开关 `SAFETY_DISARMED`：已配置路发 `500`（5.0V 停止），未配置路发 `0`
 - **pre_arm_check 落点**：驱动提供单例 `get_singleton()` 与 `bool pre_arm_check(char *buf, size_t len)`；在 `libraries/AP_Arming/AP_Arming.cpp` 仿 FETtec 加 `thruster_rs485_checks()`（`#if AP_THRUSTER_RS485_ENABLED` 包裹），检查项：串口已分配、至少检测到一个已分配 `Motor` 通道（`_servo_ch_mask != 0`）。**改共享 AP_Arming 库，不改 ArduSub**，与 upstream `fettec_checks()` 同范式
 - 硬限：`voltage_to_protocol` 内 `constrain` 至 0–9000，**绝不发 >10V**
 
@@ -331,8 +331,8 @@ flowchart LR
 ### 阶段 2：联调
 
 - TTL 侧接串口助手/逻辑分析仪，验证：
-  - 中性：8 路 `13 88`（5000）
-  - Motor Test 单电机：对应路电压变化，其余路 0 或 5000
+  - 中性：8 路 `01 F4`（500）
+  - Motor Test 单电机：对应路电压变化，其余路 0 或 500
   - 正转/反转边界：不超过 1500/9000
 - 外围 RS485 模块 + 实船 MANUAL → ALT_HOLD
 
@@ -345,12 +345,12 @@ flowchart LR
 
 | 场景           | Motor1 预期      | 其余路             |
 | ------------ | -------------- | --------------- |
-| 上电未解锁        | `13 88` (5.0V) | `13 88`         |
-| PWM=1500 中性  | `13 88` (5.0V) | 按实际             |
+| 上电未解锁        | `01 F4` (5.0V) | `01 F4`         |
+| PWM=1500 中性  | `01 F4` (5.0V) | 按实际             |
 | PWM=1510 小正转 | `11 94` (4.5V) | 按实际（正转区起点）    |
 | PWM=2000 满正转 | `05 DC` (1.5V) | 按实际             |
 | PWM=1490 小反转 | `15 7C` (5.5V) | 按实际（反转区起点）    |
-| PWM=1000 满反转 | `23 28` (9.0V) | 按实际             |
+| PWM=1000 满反转 | `03 84` (9.0V) | 按实际             |
 | Frame 仅 6 路  | M1–M6 有值       | M7–M8 = `00 00` |
 | 50Hz 发送      | 帧间隔 ≈20ms      | CRC 正确          |
 
@@ -385,6 +385,6 @@ flowchart LR
 - `libraries/AP_Arming/` — `thruster_rs485_checks()`
 - `Tools/ardupilotwaf/ardupilotwaf.py`、`Tools/scripts/build_options.py`
 
-协议映射已用 Python 脚本验证（PWM 2000/1510/1500/1490/1000 → 1500/4500/5000/5500/9000，25 字节帧 CRC 正确）。
+协议映射已用 Python 脚本验证（PWM 2000/1510/1500/1490/1000 → 150/450/500/550/900，25 字节帧 CRC 正确）。
 
 本地 Windows 环境无 g++/clang，SITL 编译需在 Linux/WSL 或已装工具链的环境执行：`./waf configure --board sitl && ./waf sub`。
