@@ -1,6 +1,7 @@
 # RS485 推进器 Modbus 协议实施计划
 
-> 踩坑记录见 [Development_Lessons_Learned.md](Development_Lessons_Learned.md)（新功能开发前必读）。
+> 当前实现（参数、发送规则、THRS 日志）以 [RS485_Firmware_Changes.md](RS485_Firmware_Changes.md) 为准。本文是设计过程，其中电压缩放和停止值若与该文件冲突，以该文件为准。
+> 踩坑记录见 [Development_Lessons_Learned.md](Development_Lessons_Learned.md)。
 
 ## 协议规格（已确认）
 
@@ -28,7 +29,7 @@
                       └─400=0.4V─┘
 ```
 
-**数值含义**：`protocol_value / 100.0 = 控制电压(V)`
+**数值含义**：`protocol_value / 1000.0 = 控制电压(V)`。中位与未配置路为 `00 00`，不是 5.0V。细节见 [RS485_Firmware_Changes.md](RS485_Firmware_Changes.md)。
 
 ## 电压分区与 PWM 映射
 
@@ -226,11 +227,11 @@ for (uint8_t i = 0; i < 8; i++) {
 
 | 参数                  | 默认  | 说明                                   |
 | ------------------- | --- | ------------------------------------ |
-| `SERVO_THR_ENABLE`  | 0   | 总开关；=1 自动接管所有已分配 `Motor1–8` 通道（无需 THR_MASK） |
+| `SERVO_THR_ENABLE`  | 0   | 总开关；=1 自动接管所有已分配 `Motor1–8` 通道。未解锁不发帧 |
 | `SERVO_THR_RVMASK`  | 0   | 驱动层方向翻转（`2000-pwm` 镜像），bit0–7=Motor1–8，优先用 `MOT_n_DIRECTION` |
-| `SERVO_THR_RATE`    | 50  | 发送频率 Hz（`@Range: 1 400`，代码 `constrain` 防除零，修正 #2） |
-| `SERVO_THR_FWDMIN` | 4.5 | 最小正转电压 V（正转区起点，`@Range: 1.5 4.5`）      |
-| `SERVO_THR_REVMIN` | 5.5 | 最小反转电压 V（反转区起点，`@Range: 5.5 9.0`）      |
+| `SERVO_THR_RATE`    | 50  | 发送频率 Hz（`@Range: 1 400`）。实机常用 20，同时是 `THRS` 日志频率 |
+| `SERVO_THR_FWDMIN` | 4.0 | 最小正转电压 V。范围 1.5–4.0，大于 4.0 钳到 4.0，避开 4.5–5.5V 停止区 |
+| `SERVO_THR_REVMIN` | 6.0 | 最小反转电压 V。范围 6.0–9.0，小于 6.0 钳到 6.0 |
 
 
 串口（QGC 标准路径，非硬编码）：

@@ -15,7 +15,15 @@ void Sub::motors_output()
     }
     // check if we are performing the motor test
     if (ap.motor_test) {
-        verify_motor_test();
+        if (!verify_motor_test()) {
+            motors.output_min();
+            AP::srv().send_thruster_now();
+            ap.motor_test = false;
+            last_do_motor_test_fail_ms = AP_HAL::millis();
+            AP::arming().disarm(AP_Arming::Method::MOTORTEST);
+        } else {
+            AP::srv().push();
+        }
     } else {
         motors.set_interlock(true);
         auto &srv = AP::srv();
@@ -65,18 +73,8 @@ bool Sub::init_motor_test()
 // Returns true if it is ok to proceed with new style motor test
 bool Sub::verify_motor_test()
 {
-    bool pass = true;
-
-    // Require at least 2 Hz incoming do_set_motor requests
     if (AP_HAL::millis() > last_do_motor_test_ms + 500) {
         gcs().send_text(MAV_SEVERITY_INFO, "Motor test timed out!");
-        pass = false;
-    }
-
-    if (!pass) {
-        ap.motor_test = false;
-        AP::arming().disarm(AP_Arming::Method::MOTORTEST);
-        last_do_motor_test_fail_ms = AP_HAL::millis();
         return false;
     }
 

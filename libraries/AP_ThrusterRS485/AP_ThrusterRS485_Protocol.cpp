@@ -9,7 +9,12 @@ namespace ThrusterRS485 {
 
 static constexpr float FWD_MAX_ACTIVE = 1.5f;
 static constexpr float REV_MAX_ACTIVE = 9.0f;
-static constexpr float THRUST_DEADBAND = 0.02f;
+static constexpr float THRUST_DEADBAND = 0.005f;
+
+// the driver treats 4.5V to 5.5V as a stop band, so the smallest non-zero
+// command must start clear of those edges or small yaw demands never spin
+static constexpr float FWD_START_MAX = 4.0f;
+static constexpr float REV_START_MIN = 6.0f;
 
 float pwm_to_voltage(uint16_t pwm, float fwd_min, float rev_min)
 {
@@ -20,11 +25,13 @@ float pwm_to_voltage(uint16_t pwm, float fwd_min, float rev_min)
         return 0.0f;
     }
     if (thrust > 0) {
+        const float fwd_start = MIN(fwd_min, FWD_START_MAX);
         const float t = (thrust - THRUST_DEADBAND) / (1.0f - THRUST_DEADBAND);
-        return fwd_min - t * (fwd_min - FWD_MAX_ACTIVE);
+        return fwd_start - t * (fwd_start - FWD_MAX_ACTIVE);
     }
+    const float rev_start = MAX(rev_min, REV_START_MIN);
     const float t = (-thrust - THRUST_DEADBAND) / (1.0f - THRUST_DEADBAND);
-    return rev_min + t * (REV_MAX_ACTIVE - rev_min);
+    return rev_start + t * (REV_MAX_ACTIVE - rev_start);
 }
 
 uint16_t voltage_to_protocol(float v)

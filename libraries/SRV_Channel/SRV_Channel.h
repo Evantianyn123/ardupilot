@@ -576,6 +576,7 @@ public:
 
     void cork();
     void push();
+    void send_thruster_now();
 
     // disable PWM output to a set of channels given by a mask. This is used by the AP_BLHeli code
     static void set_disabled_channel_mask(uint32_t mask) { disabled_mask = mask; }

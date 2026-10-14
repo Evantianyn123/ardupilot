@@ -3,7 +3,9 @@
 #if AP_THRUSTER_RS485_ENABLED
 
 #include <AP_HAL/AP_HAL.h>
+#include <AP_Logger/AP_Logger.h>
 #include <AP_SerialManager/AP_SerialManager.h>
+#include <RC_Channel/RC_Channel.h>
 #include <SRV_Channel/SRV_Channel.h>
 
 extern const AP_HAL::HAL &hal;
@@ -39,19 +41,19 @@ const AP_Param::GroupInfo AP_ThrusterRS485::var_info[] = {
 
     // @Param: FWDMIN
     // @DisplayName: Minimum forward voltage
-    // @Description: Minimum forward thruster voltage at the smallest non-zero forward command.
+    // @Description: Minimum forward thruster voltage at the smallest non-zero forward command. Values above 4.0 are clipped to 4.0 to stay clear of the driver stop band.
     // @Units: V
-    // @Range: 1.5 4.5
+    // @Range: 1.5 4.0
     // @User: Advanced
-    AP_GROUPINFO("FWDMIN", 4, AP_ThrusterRS485, _fwd_min, 4.5f),
+    AP_GROUPINFO("FWDMIN", 4, AP_ThrusterRS485, _fwd_min, 4.0f),
 
     // @Param: REVMIN
     // @DisplayName: Minimum reverse voltage
-    // @Description: Minimum reverse thruster voltage at the smallest non-zero reverse command.
+    // @Description: Minimum reverse thruster voltage at the smallest non-zero reverse command. Values below 6.0 are clipped to 6.0 to stay clear of the driver stop band.
     // @Units: V
-    // @Range: 5.5 9.0
+    // @Range: 6.0 9.0
     // @User: Advanced
-    AP_GROUPINFO("REVMIN", 5, AP_ThrusterRS485, _rev_min, 5.5f),
+    AP_GROUPINFO("REVMIN", 5, AP_ThrusterRS485, _rev_min, 6.0f),
 
     AP_GROUPEND
 };
@@ -136,7 +138,7 @@ uint16_t AP_ThrusterRS485::get_motor_protocol_value(uint8_t motor_index, bool fo
     return ThrusterRS485::voltage_to_protocol(voltage);
 }
 
-void AP_ThrusterRS485::update()
+void AP_ThrusterRS485::update(bool force)
 {
     if (_enable.get() == 0) {
         return;
@@ -158,7 +160,7 @@ void AP_ThrusterRS485::update()
 
     const uint16_t rate_hz = constrain_int16(_rate, 1, 400);
     const uint32_t now_ms = AP_HAL::millis();
-    if (now_ms - _last_send_ms < 1000U / rate_hz) {
+    if (!force && now_ms - _last_send_ms < 1000U / rate_hz) {
         return;
     }
 
@@ -178,6 +180,36 @@ void AP_ThrusterRS485::update()
 
     _uart->write(frame, sizeof(frame));
     _last_send_ms = now_ms;
+
+#if HAL_LOGGING_ENABLED
+    // @LoggerMessage: THRS
+    // @Description: RS485 thruster frame as sent on the bus
+    // @Field: TimeUS: Time since system startup
+    // @Field: Yaw: yaw channel input
+    // @Field: Fwd: forward channel input
+    // @Field: Lat: lateral channel input
+    // @Field: Thr: throttle channel input
+    // @Field: M1: Motor1 protocol value
+    // @Field: M2: Motor2 protocol value
+    // @Field: M3: Motor3 protocol value
+    // @Field: M4: Motor4 protocol value
+    // @Field: M5: Motor5 protocol value
+    // @Field: M6: Motor6 protocol value
+    // @Field: M7: Motor7 protocol value
+    // @Field: M8: Motor8 protocol value
+    AP::logger().Write("THRS",
+                       "TimeUS,Yaw,Fwd,Lat,Thr,M1,M2,M3,M4,M5,M6,M7,M8",
+                       "s------------",
+                       "F------------",
+                       "QHHHHHHHHHHHH",
+                       AP_HAL::micros64(),
+                       rc().get_yaw_channel().get_radio_in(),
+                       rc().get_forward_channel().get_radio_in(),
+                       rc().get_lateral_channel().get_radio_in(),
+                       rc().get_throttle_channel().get_radio_in(),
+                       motor_values[0], motor_values[1], motor_values[2], motor_values[3],
+                       motor_values[4], motor_values[5], motor_values[6], motor_values[7]);
+#endif
 }
 
 bool AP_ThrusterRS485::pre_arm_check(char *failure_msg, const uint8_t failure_msg_len) const

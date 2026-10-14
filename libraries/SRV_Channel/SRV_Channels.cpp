@@ -558,6 +558,13 @@ void SRV_Channels::push()
 #endif // HAL_NUM_CAN_IFACES
 }
 
+void SRV_Channels::send_thruster_now()
+{
+#if AP_THRUSTER_RS485_ENABLED
+    thruster_rs485.update(true);
+#endif
+}
+
 void SRV_Channels::zero_rc_outputs()
 {
     /* Send an invalid signal to the motors to prevent spinning due to

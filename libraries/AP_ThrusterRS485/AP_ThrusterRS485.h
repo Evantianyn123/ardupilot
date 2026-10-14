@@ -19,7 +19,7 @@ public:
         return _singleton;
     }
 
-    void update();
+    void update(bool force = false);
 
     bool pre_arm_check(char *failure_msg, const uint8_t failure_msg_len) const;
 
