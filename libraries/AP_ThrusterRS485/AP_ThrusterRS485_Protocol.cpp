@@ -7,43 +7,40 @@
 
 namespace ThrusterRS485 {
 
-static constexpr float FWD_MAX_ACTIVE = 1.5f;
-static constexpr float REV_MAX_ACTIVE = 9.0f;
-static constexpr float THRUST_DEADBAND = 0.005f;
+static constexpr float OUTPUT_LIMIT_V = 10.0f;
+static constexpr float THRUST_DEADBAND = 0.02f;
 
-// the driver treats 4.5V to 5.5V as a stop band, so the smallest non-zero
-// command must start clear of those edges or small yaw demands never spin
-static constexpr float FWD_START_MAX = 4.0f;
-static constexpr float REV_START_MIN = 6.0f;
-
-float pwm_to_voltage(uint16_t pwm, float fwd_min, float rev_min)
+float pwm_to_voltage(uint16_t pwm, float fwd_min, float rev_min, float fwd_max, float rev_max)
 {
     float thrust = (float((int)pwm) - 1500.0f) / 500.0f;
     thrust = constrain_float(thrust, -1.0f, 1.0f);
+    fwd_max = constrain_float(fwd_max, 0.0f, OUTPUT_LIMIT_V);
+    rev_max = constrain_float(rev_max, 0.0f, OUTPUT_LIMIT_V);
 
     if (fabsf(thrust) < THRUST_DEADBAND) {
         return 0.0f;
     }
     if (thrust > 0) {
-        const float fwd_start = MIN(fwd_min, FWD_START_MAX);
+        const float fwd_start = fwd_min;
         const float t = (thrust - THRUST_DEADBAND) / (1.0f - THRUST_DEADBAND);
-        return fwd_start - t * (fwd_start - FWD_MAX_ACTIVE);
+        return fwd_start - t * (fwd_start - fwd_max);
     }
-    const float rev_start = MAX(rev_min, REV_START_MIN);
+    const float rev_start = rev_min;
     const float t = (-thrust - THRUST_DEADBAND) / (1.0f - THRUST_DEADBAND);
-    return rev_start + t * (REV_MAX_ACTIVE - rev_start);
+    return rev_start + t * (rev_max - rev_start);
 }
 
 uint16_t voltage_to_protocol(float v)
 {
-    v = constrain_float(v, 0.0f, REV_MAX_ACTIVE);
+    v = constrain_float(v, 0.0f, OUTPUT_LIMIT_V);
     return uint16_t(lroundf(v * 1000.0f));
 }
 
-bool pack_modbus_frame(const uint16_t motor_values[8], uint8_t frame[25])
+bool pack_modbus_frame(const uint16_t motor_values[8], uint8_t frame[25], uint8_t address)
 {
     static const uint8_t header[7] = {0x01, 0x10, 0x00, 0x00, 0x00, 0x08, 0x10};
     memcpy(frame, header, sizeof(header));
+    frame[0] = address;
 
     for (uint8_t i = 0; i < 8; i++) {
         const uint16_t val = motor_values[i];
@@ -55,6 +52,20 @@ bool pack_modbus_frame(const uint16_t motor_values[8], uint8_t frame[25])
     frame[23] = crc & 0xFF;
     frame[24] = crc >> 8;
     return true;
+}
+
+uint8_t pack_heartbeat_frame(uint8_t frame[13], bool include_crc, uint8_t address)
+{
+    static const uint8_t payload[11] = {0x1E, 0x10, 0x00, 0x03, 0x00, 0x02, 0x04, 0x00, 0x02, 0x00, 0x0D};
+    memcpy(frame, payload, sizeof(payload));
+    frame[0] = address;
+    if (!include_crc) {
+        return sizeof(payload);
+    }
+    const uint16_t crc = calc_crc_modbus(frame, sizeof(payload));
+    frame[11] = crc & 0xFF;
+    frame[12] = crc >> 8;
+    return 13;
 }
 
 }

@@ -1,0 +1,5 @@
+#pragma once
+#define HAL_PROGRAM_SIZE_LIMIT_KB 2048
+#define HAL_BOARD_SITL 2
+#define CONFIG_HAL_BOARD 1
+#define HAL_LOGGING_ENABLED 0

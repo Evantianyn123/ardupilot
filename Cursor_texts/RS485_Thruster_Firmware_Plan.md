@@ -230,8 +230,8 @@ for (uint8_t i = 0; i < 8; i++) {
 | `SERVO_THR_ENABLE`  | 0   | 总开关；=1 自动接管所有已分配 `Motor1–8` 通道。未解锁不发帧 |
 | `SERVO_THR_RVMASK`  | 0   | 驱动层方向翻转（`2000-pwm` 镜像），bit0–7=Motor1–8，优先用 `MOT_n_DIRECTION` |
 | `SERVO_THR_RATE`    | 50  | 发送频率 Hz（`@Range: 1 400`）。实机常用 20，同时是 `THRS` 日志频率 |
-| `SERVO_THR_FWDMIN` | 4.0 | 最小正转电压 V。范围 1.5–4.0，大于 4.0 钳到 4.0，避开 4.5–5.5V 停止区 |
-| `SERVO_THR_REVMIN` | 6.0 | 最小反转电压 V。范围 6.0–9.0，小于 6.0 钳到 6.0 |
+| `SERVO_THR_FWDMIN` | 4.5 | 最小正转电压 V。范围 1.5–4.5，按参数原值计算 |
+| `SERVO_THR_REVMIN` | 5.5 | 最小反转电压 V。范围 5.5–9.0，按参数原值计算 |
 
 
 串口（QGC 标准路径，非硬编码）：

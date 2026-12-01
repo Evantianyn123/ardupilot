@@ -371,6 +371,7 @@ Before starting **any new feature or library** in this fork, read the lessons-le
 |---|---|
 | [Development_Lessons_Learned.md](Cursor_texts/Development_Lessons_Learned.md) | **Read first** — boot failures, param naming, GCS metadata, flash/verify pitfalls |
 | [RS485_Thruster_Firmware_Plan.md](Cursor_texts/RS485_Thruster_Firmware_Plan.md) | RS485 thruster design and implementation plan |
+| [Firmware_Change_Log.md](Cursor_texts/Firmware_Change_Log.md) | **Update after every firmware change** — what changed, why, what was not changed, and what was actually tested |
 | [validate_thr_params.py](Cursor_texts/validate_thr_params.py) | Example script: parameter full-name length check |
 
 ### Required before new feature work
@@ -381,3 +382,4 @@ Before starting **any new feature or library** in this fork, read the lessons-le
 4. **GCS enums**: do not assume `@Values` makes QGC show custom protocol names; document manual enum entry for custom firmware.
 5. **Hardware flash**: rebuild for the **target board** (`./waf configure --board <board> && ./waf <vehicle>`), verify the `.apj` contains expected strings, flash with **Reset parameters to defaults**.
 6. **After resolving a new pitfall**: append a short entry to `Development_Lessons_Learned.md` so the same mistake is not repeated.
+7. **After every firmware change**: append a new section to `Cursor_texts/Firmware_Change_Log.md` before finishing. Record the files, the reason, what was deliberately left unchanged, and the build or hardware result. Do not rewrite older entries.
