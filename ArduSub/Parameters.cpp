@@ -772,6 +772,34 @@ const AP_Param::GroupInfo ParametersG2::var_info[] = {
     // This allows one time conversion while allowing user to flash between versions with and without converted params
     AP_GROUPINFO_FLAGS("PARM_FMT_VER", 24, ParametersG2, param_conversion_increment, 0, AP_PARAM_FLAG_HIDDEN),
 
+
+    // @Param: YAW_BRK_RATE
+    // @DisplayName: Yaw stopped rate threshold
+    // @Description: In Stabilize and AltHold, yaw must remain below this absolute earth-frame rate for YAW_BRK_HOLD milliseconds before capturing the heading to hold after pilot yaw input stops.
+    // @Units: deg/s
+    // @Range: 0.5 10
+    // @Increment: 0.1
+    // @User: Advanced
+    AP_GROUPINFO("YAW_BRK_RATE", 25, ParametersG2, yaw_brake_rate, 1.5f),
+
+    // @Param: YAW_BRK_HOLD
+    // @DisplayName: Yaw stopped confirmation time
+    // @Description: In Stabilize and AltHold, time the measured yaw rate must remain below YAW_BRK_RATE before heading hold begins. Exceeding the rate threshold restarts this confirmation time.
+    // @Units: ms
+    // @Range: 100 5000
+    // @Increment: 100
+    // @User: Advanced
+    AP_GROUPINFO("YAW_BRK_HOLD", 26, ParametersG2, yaw_brake_hold_ms, 400),
+
+    // @Param: YAW_BRK_TOUT
+    // @DisplayName: Yaw braking warning timeout
+    // @Description: In Stabilize and AltHold, warn once if yaw braking has not completed within this time. Continue zero-rate braking; do not force heading capture or disarm. Pilot yaw input cancels braking.
+    // @Units: ms
+    // @Range: 1000 30000
+    // @Increment: 1000
+    // @User: Advanced
+    AP_GROUPINFO("YAW_BRK_TOUT", 27, ParametersG2, yaw_brake_timeout_ms, 8000),
+
     AP_GROUPEND
 };
 

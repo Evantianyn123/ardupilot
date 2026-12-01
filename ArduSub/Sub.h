@@ -75,6 +75,7 @@
 #include "GCS_Sub.h"
 #include "mode.h"
 #include "script_button.h"
+#include "yaw_hold.h"
 
 
 #include <AP_OpticalFlow/AP_OpticalFlow.h>     // Optical Flow library
@@ -382,8 +383,9 @@ private:
     // setup the var_info table
     AP_Param param_loader;
 
-    float last_pilot_heading_rad;
-    uint32_t last_pilot_yaw_input_ms;
+    float last_pilot_heading_rad{0};
+    uint32_t last_pilot_yaw_input_ms{0};
+    SubYawHold pilot_yaw_hold;
     uint32_t fs_terrain_recover_start_ms;
 
     static const AP_Scheduler::Task scheduler_tasks[];
@@ -404,6 +406,8 @@ private:
     float get_smoothing_gain();
     void get_pilot_desired_lean_angles(float roll_in, float pitch_in, float &roll_out, float &pitch_out, float angle_max);
     float get_pilot_desired_yaw_rate(int16_t stick_angle) const;
+    void reset_pilot_yaw_hold();
+    void update_pilot_yaw_hold(float roll_cd, float pitch_cd, float yaw_rate_cds);
     void check_ekf_yaw_reset();
     float get_roi_yaw();
     float get_look_ahead_yaw();

@@ -9,7 +9,7 @@ AP_FLAKE8_CLEAN
 
 import os
 
-from math import degrees
+from math import atan2, cos, degrees, sin
 
 from pymavlink import mavextra
 from pymavlink import mavutil
@@ -171,6 +171,61 @@ class AutoTestSub(vehicle_test_suite.TestSuite):
         self.set_rc(Joystick.Throttle, 1500)
         self.delay_sim_time(1)
         self.progress("DIVE COMPLETE")
+
+    def PilotYawHold(self):
+        """Stop-detected pilot yaw capture in STABILIZE and ALT_HOLD."""
+        self.context_push()
+        try:
+            self.set_parameters({
+                'YAW_BRK_RATE': 0.5,
+                'YAW_BRK_HOLD': 1500,
+                'YAW_BRK_TOUT': 1000,
+                'SIM_BUOYANCY': 0,
+            })
+            self.context_collect('STATUSTEXT')
+            self.context_set_message_rate_hz('ATTITUDE', 20)
+            self.dive(-5, mode='ALT_HOLD')
+
+            for mode, pwm in [('STABILIZE', 1600), ('ALT_HOLD', 1400)]:
+                self.change_mode(mode)
+                self.context_clear_collection('STATUSTEXT')
+                self.set_rc(Joystick.Yaw, pwm)
+                self.delay_sim_time(3)
+                attitude = self.assert_receive_message('ATTITUDE')
+                if abs(degrees(attitude.yawspeed)) < 5:
+                    raise NotAchievedException('%s did not respond to pilot yaw' % mode)
+                self.set_rc(Joystick.Yaw, 1500)
+
+                start = self.get_sim_time_cached()
+                stopped_since = None
+                while self.get_sim_time_cached() - start < 25:
+                    attitude = self.assert_receive_message('ATTITUDE')
+                    now = self.get_sim_time_cached()
+                    if abs(degrees(attitude.yawspeed)) <= 0.5:
+                        if stopped_since is None:
+                            stopped_since = now
+                        if now - stopped_since >= 2:
+                            break
+                    else:
+                        stopped_since = None
+                else:
+                    raise NotAchievedException('%s yaw did not settle' % mode)
+
+                # A 1500ms confirmation cannot finish before the 1000ms warning.
+                self.wait_statustext('Yaw brake timeout: waiting for stop', timeout=1, check_context=True)
+                reference = attitude.yaw
+                start = self.get_sim_time_cached()
+                while self.get_sim_time_cached() - start < 5:
+                    attitude = self.assert_receive_message('ATTITUDE')
+                    error = attitude.yaw - reference
+                    error_deg = degrees(atan2(sin(error), cos(error)))
+                    if abs(error_deg) > 3:
+                        raise NotAchievedException('%s heading drifted %.2f degrees' % (mode, error_deg))
+        finally:
+            self.set_rc(Joystick.Yaw, 1500)
+            if self.armed():
+                self.disarm_vehicle()
+            self.context_pop()
 
     def AltitudeHold(self):
         """Test ALT_HOLD mode"""
@@ -1331,6 +1386,7 @@ class AutoTestSub(vehicle_test_suite.TestSuite):
             self.GCSFailsafe,
             self.ThrottleFailsafe,
             self.AltitudeHold,
+            self.PilotYawHold,
             self.Surftrak,
             self.SimTerrainSurftrak,
             self.SimTerrainMission,

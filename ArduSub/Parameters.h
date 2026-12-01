@@ -405,6 +405,10 @@ public:
 
     // Used to track parameter conversions
     AP_Int8 param_conversion_increment;
+
+    AP_Float yaw_brake_rate;
+    AP_Int16 yaw_brake_hold_ms;
+    AP_Int16 yaw_brake_timeout_ms;
 };
 
 extern const AP_Param::Info        var_info[];

@@ -40,6 +40,58 @@ float Sub::get_pilot_desired_yaw_rate(int16_t stick_angle) const
     return stick_angle * g.acro_yaw_p;
 }
 
+// Reset the pilot yaw state on mode entry, disarm or return from external control.
+void Sub::reset_pilot_yaw_hold()
+{
+    pilot_yaw_hold.reset(AP_HAL::millis());
+    last_pilot_heading_rad = ahrs.get_yaw_rad();
+    attitude_control.reset_yaw_target_and_rate();
+}
+
+void Sub::update_pilot_yaw_hold(float roll_cd, float pitch_cd, float yaw_rate_cds)
+{
+    const uint32_t now_ms = AP_HAL::millis();
+    const float configured_rate = g2.yaw_brake_rate.get();
+    const float stopped_rate_dps = isfinite(configured_rate) ? constrain_float(configured_rate, 0.5f, 10.0f) : 1.5f;
+    const uint16_t stopped_time_ms = constrain_int16(g2.yaw_brake_hold_ms.get(), 100, 5000);
+    const uint16_t timeout_ms = constrain_int16(g2.yaw_brake_timeout_ms.get(), 1000, 30000);
+    const auto result = pilot_yaw_hold.update(now_ms, !is_zero(yaw_rate_cds),
+                                            degrees(ahrs.get_yaw_rate_earth()),
+                                            stopped_rate_dps, stopped_time_ms, timeout_ms);
+
+    if (result.reset_target) {
+        attitude_control.reset_yaw_target_and_rate();
+        if (result.state == SubYawHold::State::BRAKE) {
+            // Turn-specific integral can oppose braking after a zero-rate request.
+            attitude_control.get_rate_yaw_pid().reset_I();
+        }
+    }
+    if (result.timeout_warning) {
+        GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "Yaw brake timeout: waiting for stop");
+    }
+
+    switch (result.state) {
+    case SubYawHold::State::PILOT:
+        attitude_control.input_euler_angle_roll_pitch_euler_rate_yaw_cd(roll_cd, pitch_cd, yaw_rate_cds);
+        last_pilot_heading_rad = ahrs.get_yaw_rad();
+        last_pilot_yaw_input_ms = now_ms;
+        break;
+    case SubYawHold::State::BRAKE:
+        // Keep the yaw angle target aligned with the vehicle during zero-rate braking.
+        // This discards pilot-turn angle lag without repeatedly clearing the rate PID I term.
+        attitude_control.reset_yaw_target_and_rate(false);
+        attitude_control.input_euler_angle_roll_pitch_euler_rate_yaw_cd(roll_cd, pitch_cd, 0.0f);
+        last_pilot_heading_rad = ahrs.get_yaw_rad();
+        break;
+    case SubYawHold::State::HOLD:
+        if (result.reset_target) {
+            last_pilot_heading_rad = ahrs.get_yaw_rad();
+        }
+        attitude_control.input_euler_angle_roll_pitch_yaw_cd(roll_cd, pitch_cd, rad_to_cd(last_pilot_heading_rad), true);
+        break;
+    }
+}
+
 // check for ekf yaw reset and adjust target heading
 void Sub::check_ekf_yaw_reset()
 {
@@ -47,6 +99,9 @@ void Sub::check_ekf_yaw_reset()
     uint32_t new_ekfYawReset_ms = ahrs.getLastYawResetAngle(yaw_angle_change_rad);
     if (new_ekfYawReset_ms != ekfYawReset_ms) {
         attitude_control.inertial_frame_reset();
+        if (control_mode == Mode::Number::STABILIZE || control_mode == Mode::Number::ALT_HOLD) {
+            last_pilot_heading_rad = wrap_PI(last_pilot_heading_rad + yaw_angle_change_rad);
+        }
         ekfYawReset_ms = new_ekfYawReset_ms;
     }
 }

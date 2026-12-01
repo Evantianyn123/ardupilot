@@ -15,7 +15,7 @@ bool ModeAlthold::init(bool ignore_checks) {
     // initialise position and desired velocity
     position_control->D_init_controller();
 
-    sub.last_pilot_heading_rad = ahrs.get_yaw_rad();
+    sub.reset_pilot_yaw_hold();
 
     return true;
 }
@@ -43,7 +43,7 @@ void ModeAlthold::run_pre()
         attitude_control->set_throttle_out(NEUTRAL_THROTTLE,true,g.throttle_filt);
         attitude_control->relax_attitude_controllers();
         position_control->D_relax_controller(motors.get_throttle_hover());
-        sub.last_pilot_heading_rad = ahrs.get_yaw_rad();
+        sub.reset_pilot_yaw_hold();
         return;
     }
 
@@ -66,6 +66,7 @@ void ModeAlthold::run_pre()
         target_pitch = degrees(target_pitch);
         target_yaw = degrees(target_yaw);
 
+        sub.pilot_yaw_hold.reset(tnow);
         attitude_control->input_euler_angle_roll_pitch_yaw_cd(target_roll * 1e2f, target_pitch * 1e2f, target_yaw * 1e2f, true);
         return;
     }
@@ -76,27 +77,7 @@ void ModeAlthold::run_pre()
     float yaw_input = channel_yaw->pwm_to_angle_dz_trim(channel_yaw->get_dead_zone() * sub.gain, channel_yaw->get_radio_trim());
     float target_yaw_rate = sub.get_pilot_desired_yaw_rate(yaw_input);
 
-    // call attitude controller
-    if (!is_zero(target_yaw_rate)) { // call attitude controller with rate yaw determined by pilot input
-        attitude_control->input_euler_angle_roll_pitch_euler_rate_yaw_cd(target_roll, target_pitch, target_yaw_rate);
-        sub.last_pilot_heading_rad = ahrs.get_yaw_rad();
-        sub.last_pilot_yaw_input_ms = tnow; // time when pilot last changed heading
-
-    } else { // hold current heading
-
-        // this check is required to prevent bounce back after very fast yaw maneuvers
-        // the inertia of the vehicle causes the heading to move slightly past the point when pilot input actually stopped
-        if (tnow < sub.last_pilot_yaw_input_ms + 250) { // give 250ms to slow down, then set target heading
-            target_yaw_rate = 0; // Stop rotation on yaw axis
-
-            // call attitude controller with target yaw rate = 0 to decelerate on yaw axis
-            attitude_control->input_euler_angle_roll_pitch_euler_rate_yaw_cd(target_roll, target_pitch, target_yaw_rate);
-            sub.last_pilot_heading_rad = ahrs.get_yaw_rad(); // update heading to hold
-
-        } else { // call attitude controller holding absolute bearing
-            attitude_control->input_euler_angle_roll_pitch_yaw_cd(target_roll, target_pitch, rad_to_cd(sub.last_pilot_heading_rad), true);
-        }
-    }
+    sub.update_pilot_yaw_hold(target_roll, target_pitch, target_yaw_rate);
 }
 
 void ModeAlthold::run_post()
